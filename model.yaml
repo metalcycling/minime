@@ -1,0 +1,105 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: minime-model
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  progressDeadlineSeconds: 3600
+  selector:
+    matchLabels:
+      app: minime-model
+  template:
+    metadata:
+      labels:
+        app: minime-model
+    spec:
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:v0.34.0@sha256:20fdb089454afbb324efa4110a2c025ff7b27cc1a086e07aa580b18df8ad1ce1
+          command: ["vllm", "serve"]
+          args:
+            - Qwen/Qwen3.8-27B
+            - --revision
+            - 37561816e66b5b9153b1b64c10968c18c1e6f4a0
+            - --served-model-name
+            - minime-model
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8000"
+            - --dtype
+            - bfloat16
+            - --tensor-parallel-size
+            - "1"
+            - --max-model-len
+            - "8192"
+            - --max-num-seqs
+            - "1"
+            - --gpu-memory-utilization
+            - "0.90"
+            - --language-model-only
+            - --reasoning-parser
+            - qwen3
+          env:
+            - name: HF_HOME
+              value: /fsx/pedrobm/minime/cache
+          ports:
+            - name: http
+              containerPort: 8000
+          resources:
+            requests:
+              cpu: "4"
+              memory: 96Gi
+              nvidia.com/gpu: "1"
+            limits:
+              cpu: "8"
+              memory: 128Gi
+              nvidia.com/gpu: "1"
+          volumeMounts:
+            - name: model-storage
+              mountPath: /fsx
+            - name: shared-memory
+              mountPath: /dev/shm
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 360
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 10
+      volumes:
+        - name: model-storage
+          persistentVolumeClaim:
+            claimName: fsx-claim
+        - name: shared-memory
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: minime-model
+spec:
+  type: ClusterIP
+  selector:
+    app: minime-model
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http
