@@ -7,7 +7,7 @@ COPY pyproject.toml uv.lock .
 RUN uv sync --locked --no-dev --no-cache
 ENV PATH="/app/.venv/bin:$PATH"
 
-COPY main.py utils.py .
+COPY main.py utils.py database.py .
 
 USER 10001:10001
 EXPOSE 8000

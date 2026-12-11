@@ -1,6 +1,7 @@
 *
 !main.py
 !utils.py
+!database.py
 !pyproject.toml
 !uv.lock
 !Dockerfile

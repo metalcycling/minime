@@ -4,8 +4,17 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
 
-from utils import ChatRequest, create_conversation, generate_reply, get_conversation
-from utils import ConversationMessageRequest, reply_to_conversation
+from database import (
+    ConversationConflictError,
+    create_database_conversation,
+    get_database_conversation,
+)
+from utils import (
+    ChatRequest,
+    ConversationMessageRequest,
+    generate_reply,
+    reply_to_database_conversation,
+)
 
 # %% API instantiation
 
@@ -19,14 +28,14 @@ def hello() -> str:
 
 
 @app.post("/conversations", status_code=201)
-def new_conversation() -> dict[str, str]:
-    return {"conversation_id": create_conversation()}
+async def new_conversation() -> dict[str, str]:
+    return {"conversation_id": await create_database_conversation()}
 
 
 @app.get("/conversations/{conversation_id}")
-def read_conversation(conversation_id: str) -> dict:
+async def read_conversation(conversation_id: str) -> dict:
     try:
-        messages = get_conversation(conversation_id)
+        messages = await get_database_conversation(conversation_id)
     except KeyError as exc:
         raise HTTPException(
             status_code=404,
@@ -35,7 +44,7 @@ def read_conversation(conversation_id: str) -> dict:
 
     return {
         "conversation_id": conversation_id,
-        "messages": [message.model_dump() for message in messages],
+        "messages": messages,
     }
 
 
@@ -45,7 +54,12 @@ async def send_message(
     request: ConversationMessageRequest,
 ) -> dict:
     try:
-        return await reply_to_conversation(conversation_id, request)
+        return await reply_to_database_conversation(conversation_id, request)
+    except ConversationConflictError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail="Conversation changed while generating the reply. Please retry.",
+        ) from exc
     except KeyError as exc:
         raise HTTPException(
             status_code=404,

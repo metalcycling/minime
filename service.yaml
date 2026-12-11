@@ -17,6 +17,14 @@ spec:
         - name: api
           image: metalcycling/minime:latest
           imagePullPolicy: Always
+          env:
+            - name: POSTGRES_HOST
+              value: minime-database
+            - name: POSTGRES_PORT
+              value: "5432"
+          envFrom:
+            - secretRef:
+                name: minime-database
           ports:
             - name: http
               containerPort: 8000

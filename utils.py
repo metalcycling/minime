@@ -3,10 +3,12 @@
 import asyncio
 import os
 from typing import Literal
-from uuid import uuid4
+from uuid import UUID
 
 import httpx
 from pydantic import BaseModel, Field
+
+from database import get_database_conversation, save_database_exchange
 
 # %% Configuration
 
@@ -29,24 +31,9 @@ class ConversationMessageRequest(BaseModel):
     content: str = Field(min_length=1)
     max_tokens: int = Field(default=128, ge=1, le=8192)
 
-# %% Conversation storage
+# %% Conversation locks
 
-conversations: dict[str, list[ChatMessage]] = {}
 conversation_locks: dict[str, asyncio.Lock] = {}
-
-
-def create_conversation() -> str:
-    conversation_id = str(uuid4())
-    conversations[conversation_id] = []
-    conversation_locks[conversation_id] = asyncio.Lock()
-    return conversation_id
-
-
-def get_conversation(conversation_id: str) -> list[ChatMessage]:
-    return [
-        message.model_copy()
-        for message in conversations[conversation_id]
-    ]
 
 
 # %% Model client
@@ -70,12 +57,23 @@ async def generate_reply(request: ChatRequest) -> dict:
 
 # %% Conversation replies
 
-async def reply_to_conversation(
+async def reply_to_database_conversation(
     conversation_id: str,
     request: ConversationMessageRequest,
 ) -> dict:
-    async with conversation_locks[conversation_id]:
-        history = get_conversation(conversation_id)
+    try:
+        conversation_id = str(UUID(conversation_id))
+    except ValueError as exc:
+        raise KeyError(conversation_id) from exc
+
+    lock = conversation_locks.setdefault(
+        conversation_id,
+        asyncio.Lock(),
+    )
+
+    async with lock:
+        stored_messages = await get_database_conversation(conversation_id)
+        history = [ChatMessage(**message) for message in stored_messages]
         user_message = ChatMessage(role="user", content=request.content)
 
         response = await generate_reply(
@@ -95,8 +93,11 @@ async def reply_to_conversation(
         except (KeyError, IndexError, TypeError) as exc:
             raise ValueError("Invalid model response structure.") from exc
 
-        assistant_message = ChatMessage(role="assistant", content=content)
-        conversations[conversation_id].extend(
-            [user_message, assistant_message]
+        await save_database_exchange(
+            conversation_id=conversation_id,
+            expected_position=len(history),
+            user_content=request.content,
+            assistant_content=content,
         )
+
         return response
