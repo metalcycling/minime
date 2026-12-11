@@ -34,6 +34,11 @@ model-deploy:
     kubecolor --context {{context}} --namespace {{namespace}} apply --filename model.yaml
     kubecolor --context {{context}} --namespace {{namespace}} rollout status deployment/minime-model --timeout=60m
 
+# Deploy PostgreSQL and wait until ready.
+database-deploy:
+    kubecolor --context {{context}} --namespace {{namespace}} apply --filename database.yaml
+    kubecolor --context {{context}} --namespace {{namespace}} rollout status deployment/minime-database --timeout=10m
+
 # Follow model loading and request logs.
 model-logs:
     kubecolor --context {{context}} --namespace {{namespace}} logs --follow deployment/minime-model --container vllm
