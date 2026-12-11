@@ -25,6 +25,10 @@ service-deploy:
     kubecolor --context {{context}} --namespace {{namespace}} rollout restart deployment/minime-service
     kubecolor --context {{context}} --namespace {{namespace}} rollout status deployment/minime-service --timeout=120s
 
+# Show service pod scheduling and readiness status.
+service-status:
+    kubecolor --context {{context}} --namespace {{namespace}} get pods --selector app=minime-service --output wide
+
 # Keep this running while accessing http://localhost:8000 (or the overridden port).
 service-port-forward:
     kubecolor --context {{context}} --namespace {{namespace}} port-forward service/minime-service {{service_port}}:8000
