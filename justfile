@@ -39,6 +39,10 @@ database-deploy:
     kubecolor --context {{context}} --namespace {{namespace}} apply --filename database.yaml
     kubecolor --context {{context}} --namespace {{namespace}} rollout status deployment/minime-database --timeout=10m
 
+# Create the database tables in one transaction.
+database-init:
+    kubecolor --context {{context}} --namespace {{namespace}} exec --stdin deployment/minime-database --container postgres -- sh -c 'exec psql -X --set=ON_ERROR_STOP=1 --single-transaction --username="$POSTGRES_USER" --dbname="$POSTGRES_DB" --file=-' < schema.sql
+
 # Follow model loading and request logs.
 model-logs:
     kubecolor --context {{context}} --namespace {{namespace}} logs --follow deployment/minime-model --container vllm
